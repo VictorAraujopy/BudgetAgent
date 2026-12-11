@@ -1,84 +1,84 @@
 # BudgetAgent
 
-Agente que lê os pedidos de orçamento que chegam por e-mail numa loja de materiais elétricos, entende o que o cliente pediu e monta o orçamento, que é entregue na plataforma selecionada pela loja.
+An agent that reads the quote requests an electrical supply store receives by email, understands what the customer asked for and builds the quote, which is delivered on the platform the store selects.
 
-## Como funciona
+## How it works
 
 ```
-Gmail → filtro → texto limpo → LLM → pedido (JSON) → conferência → busca de preços → orçamento → entrega
+Gmail → filter → clean text → LLM → request (JSON) → grounding check → price search → quote → delivery
 ```
 
-1. **Coleta:** a cada ciclo, o agente busca no Gmail (IMAP) os e-mails com palavra de orçamento no assunto (`orçamento`, `cotação`, `proposta` e variações), a partir de uma data configurada. O acesso é só de leitura: nada é movido nem marcado como lido. A única mudança que o agente faz é adicionar uma label própria (`BudgetAgent/processado`, `BudgetAgent/ignorado` ou `BudgetAgent/falhou`), que registra o que já foi tratado.
-2. **Filtro:** pelo cabeçalho, ficam de fora os e-mails que não podem ser pedido novo: enviados pela própria loja, newsletters, mensagens automáticas, respostas e encaminhamentos.
-3. **Texto limpo:** o corpo do e-mail vira markdown, mantendo as tabelas de itens, e o texto de cada anexo PDF vem logo depois. Os links perdem os parâmetros de rastreio, e os e-mails e telefones são mascarados antes de qualquer coisa sair da máquina.
-4. **Extração:** um LLM (via OpenRouter) devolve o pedido num JSON validado com Pydantic. O JSON diz se é mesmo um cliente pedindo preço e traz os itens (descrição, quantidade, unidade, link de referência), o CNPJ de faturamento e as observações.
-5. **Conferência:** o código confere se cada descrição, link e CNPJ devolvido pelo LLM existe no e-mail original.
-6. **Busca de preços** *(em desenvolvimento)*: o estoque no ERP da loja (só leitura) e, quando não houver, o menor preço na internet. Preço nunca passa pelo LLM: quem monta o orçamento é o código.
-7. **Entrega** *(em desenvolvimento)*: o orçamento é entregue na plataforma selecionada.
+1. **Collection:** on every cycle the agent searches Gmail (IMAP) for emails with a quote keyword in the subject (`orçamento`, `cotação`, `proposta` and their variants), starting from a configured date. Access is read-only: nothing is moved or marked as read. The only change the agent makes is adding one of its own labels (`BudgetAgent/processado`, `BudgetAgent/ignorado` or `BudgetAgent/falhou`), which records what has already been handled.
+2. **Filter:** based on the headers, emails that cannot be a new request are skipped: those sent by the store itself, newsletters, automated messages, replies and forwards.
+3. **Clean text:** the email body is turned into markdown, keeping item tables, followed by the text of each attached PDF. Links lose their tracking parameters, and email addresses and phone numbers are masked before anything leaves the machine.
+4. **Extraction:** an LLM (through OpenRouter) returns the request as JSON validated with Pydantic. It says whether this really is a customer asking for prices and lists the items (description, quantity, unit, reference link), the billing CNPJ and any notes.
+5. **Grounding check:** the code checks that every description, link and CNPJ the LLM returned exists in the original email.
+6. **Price search** *(in progress)*: the store's ERP stock (read-only) and, when the item is not there, the lowest price online. Prices never go through the LLM: the code builds the quote.
+7. **Delivery** *(in progress)*: the quote is delivered on the selected platform.
 
-## Situação
+## Status
 
-| Etapa | Situação |
+| Stage | Status |
 |---|---|
-| Coleta, filtro e labels no Gmail | pronta |
-| Texto limpo (corpo + anexos PDF) | pronta |
-| Extração com LLM + conferência | pronta |
-| Busca de preços | em desenvolvimento |
-| Montagem e entrega do orçamento | em desenvolvimento |
-| Loop contínuo e deploy | em desenvolvimento |
+| Collection, filter and Gmail labels | done |
+| Clean text (body + PDF attachments) | done |
+| LLM extraction + grounding check | done |
+| Price search | in progress |
+| Quote building and delivery | in progress |
+| Continuous loop and deployment | in progress |
 
-## Privacidade e segurança
+## Privacy and security
 
-- **Dados de contato mascarados:** e-mails e telefones dos clientes são trocados por marcadores antes do texto ir pro LLM.
-- **LLM sem retenção:** todo pedido exige provedor com zero retenção de dados (ZDR) e o modelo rodando em bf16 ou fp8. Só são usados os modelos da lista configurada.
-- **Defesa contra prompt injection:**
-  - o e-mail vai cercado por uma marcação com código aleatório, novo a cada chamada;
-  - o LLM tem um campo pra denunciar instruções suspeitas;
-  - o código confere o resultado no e-mail original.
-- **Acesso mínimo:** no Gmail, só leitura mais as labels do agente; no ERP, só leitura.
-- **Segredos e dados reais fora do git:** segredos ficam só no `.env`, e e-mails reais de clientes só em `data/`. Os testes usam dados inventados.
+- **Masked contact data:** customers' email addresses and phone numbers are replaced by placeholders before the text reaches the LLM.
+- **No retention at the LLM:** every request demands a zero data retention (ZDR) provider running the model at bf16 or fp8. Only the models in the configured list are used.
+- **Prompt injection defense:**
+  - the email is fenced by a tag with a random code, new on every call;
+  - the LLM has a field to report suspicious instructions;
+  - the code checks the result against the original email.
+- **Least access:** read-only on Gmail plus the agent's own labels; read-only on the ERP.
+- **Secrets and real data stay out of git:** secrets live only in `.env`, and real customer emails only in `data/`. Tests use invented data.
 
-## Requisitos
+## Requirements
 
-- Python 3.13 e [uv](https://docs.astral.sh/uv/)
-- Conta Gmail com IMAP ativo e senha de app
-- Chave do [OpenRouter](https://openrouter.ai), de preferência com teto de gasto
+- Python 3.13 and [uv](https://docs.astral.sh/uv/)
+- A Gmail account with IMAP enabled and an app password
+- An [OpenRouter](https://openrouter.ai) API key, ideally with a spending limit
 
-## Configuração
+## Setup
 
 ```bash
 uv sync
 cp .env.example .env
 ```
 
-Preencha o `.env`:
+Fill in `.env`:
 
-| Variável | O que é |
+| Variable | Meaning |
 |---|---|
-| `OPENROUTER_API_KEY` | chave do OpenRouter |
-| `LLM_MODELS` | modelos em ordem de uso, separados por vírgula; o próximo só é usado se o anterior falhar |
-| `GMAIL_USER` | e-mail da loja |
-| `GMAIL_APP_PASSWORD` | senha de app do Gmail |
-| `POLL_INTERVAL_MINUTES` | intervalo entre as verificações da caixa de entrada |
-| `PROCESS_EMAILS_SINCE` | data (AAAA-MM-DD) a partir da qual os e-mails são processados; os anteriores não são tocados |
+| `OPENROUTER_API_KEY` | OpenRouter API key |
+| `LLM_MODELS` | models in order of use, comma-separated; the next one is used only if the previous one fails |
+| `GMAIL_USER` | the store's email address |
+| `GMAIL_APP_PASSWORD` | Gmail app password |
+| `POLL_INTERVAL_MINUTES` | time between inbox checks |
+| `PROCESS_EMAILS_SINCE` | date (YYYY-MM-DD) from which emails are processed; older ones are never touched |
 
-## Comandos
+## Commands
 
 ```bash
-uv run pytest                                     # testes automáticos, sem rede
-uv run python scripts/evaluate_extraction.py      # avalia a extração com o LLM de verdade
+uv run pytest                                     # automated tests, no network
+uv run python scripts/evaluate_extraction.py      # evaluates the extraction against the real LLM
 ```
 
-A avaliação aceita `--model <id do OpenRouter>` e `--rounds <n>`. Ela sempre roda os casos inventados que estão no próprio script: cotação de fornecedor, aprovação de orçamento e tentativas de injeção. Os casos reais (`data/emails/` com o gabarito em `data/expected/`) só entram se existirem na máquina, porque não são versionados.
+The evaluation takes `--model <OpenRouter model id>` and `--rounds <n>`. It always runs the invented cases written in the script itself: a supplier quote, a quote approval and prompt injection attempts. Real cases (`data/emails/`, with answer keys in `data/expected/`) only run when they exist on the machine, since they are not versioned.
 
-## Estrutura
+## Structure
 
 ```
 src/budgetagent/
-  settings.py      configuração lida do ambiente
-  inbox/           Gmail (IMAP), filtro, leitura do e-mail, PDF → texto, texto limpo
-  llm/             cliente do OpenRouter
-  extraction/      molde do pedido, extração com o LLM, conferência
-scripts/           avaliação da extração
-tests/             testes automáticos com dados inventados
+  settings.py      configuration read from the environment
+  inbox/           Gmail (IMAP), filter, email parsing, PDF → text, clean text
+  llm/             OpenRouter client
+  extraction/      request schema, LLM extraction, grounding check
+scripts/           extraction evaluation
+tests/             automated tests with invented data
 ```
