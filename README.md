@@ -82,3 +82,7 @@ src/budgetagent/
 scripts/           extraction evaluation
 tests/             automated tests with invented data
 ```
+
+## License
+
+Copyright (c) 2026 VictorAraujopy. All rights reserved. No license is granted to use, copy, modify or distribute this code; see [LICENSE](LICENSE).
