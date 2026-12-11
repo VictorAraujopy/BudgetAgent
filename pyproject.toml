@@ -1,0 +1,32 @@
+[project]
+name = "budgetagent"
+version = "0.1.0"
+description = "Agent that reads quote request emails, extracts the requested items with an LLM and builds the quote."
+readme = "README.md"
+authors = [
+    { name = "VictorAraujopy" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "httpx>=0.29.0",
+    "markdownify>=1.2.4",
+    "pydantic>=2.14.4",
+    "pypdf>=7.3.1",
+    "python-dotenv>=1.2.4",
+]
+
+[project.scripts]
+budgetagent = "budgetagent:main"
+
+[build-system]
+requires = ["uv_build>=0.12.19,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

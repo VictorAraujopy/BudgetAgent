@@ -1,0 +1,20 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Secrets and real customer data (never committed)
+.env
+data/
+*.eml
+
+# Local only
+CLAUDE.md
+PLANO.md
+.idea/
