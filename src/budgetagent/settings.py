@@ -25,6 +25,8 @@ class Settings(BaseModel):
     gmail_app_password: SecretStr = Field(alias="GMAIL_APP_PASSWORD", min_length=1)
     poll_interval_minutes: int = Field(alias="POLL_INTERVAL_MINUTES", gt=0)
     process_emails_since: date = Field(alias="PROCESS_EMAILS_SINCE")
+    bling_client_id: str = Field(alias="BLING_CLIENT_ID", min_length=1)
+    bling_client_secret: SecretStr = Field(alias="BLING_CLIENT_SECRET", min_length=1)
 
     @field_validator("llm_models", mode="before")
     @classmethod

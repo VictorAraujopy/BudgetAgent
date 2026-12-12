@@ -52,6 +52,8 @@ def settings() -> Settings:
         "GMAIL_APP_PASSWORD": "test-password",
         "POLL_INTERVAL_MINUTES": "10",
         "PROCESS_EMAILS_SINCE": "2026-12-11",
+        "BLING_CLIENT_ID": "test-client-id",
+        "BLING_CLIENT_SECRET": "test-client-secret",
     })
 
 
