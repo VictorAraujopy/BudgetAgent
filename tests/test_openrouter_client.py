@@ -56,6 +56,7 @@ def settings() -> Settings:
         "PROCESS_EMAILS_SINCE": "2026-12-11",
         "BLING_CLIENT_ID": "test-client-id",
         "BLING_CLIENT_SECRET": "test-client-secret",
+        "SERPAPI_API_KEY": "test-serpapi-key",
     })
 
 

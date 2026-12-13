@@ -18,7 +18,6 @@ import time
 from collections import Counter
 from pathlib import Path
 
-import httpx
 from pydantic import BaseModel
 
 from budgetagent.extraction.request_schema import QuoteRequest, RequestedItem
@@ -29,10 +28,10 @@ from budgetagent.sourcing.bling_client import fetch_catalog
 from budgetagent.sourcing.catalog_schema import Catalog
 from budgetagent.sourcing.match_schema import MatchAnswer, MatchResult
 from budgetagent.sourcing.product_matcher import confirm_matches, pick_products
+from openrouter_spending import openrouter_usage
 
 EXTRACTION_ANSWER_KEYS = Path("data/expected")
 MATCHING_ANSWER_KEYS = Path("data/expected_matches")
-OPENROUTER_KEY_URL = "https://openrouter.ai/api/v1/key"
 DEFAULT_ROUNDS = 3
 
 
@@ -142,14 +141,6 @@ def item_outcome(
     if not expected.accepted_bling_ids or expected.null_is_acceptable:
         return "ok", f"{label} → não achado"
     return "missed", f"{label} → não achado, esperado: {expected.comment}"
-
-
-def openrouter_usage(settings: Settings) -> float:
-    """Return how many dollars the OpenRouter key has spent so far."""
-    headers = {"Authorization": f"Bearer {settings.openrouter_api_key.get_secret_value()}"}
-    response = httpx.get(OPENROUTER_KEY_URL, headers=headers, timeout=30)
-    response.raise_for_status()
-    return response.json()["data"]["usage"]
 
 
 def print_round(case_name: str, round_number: int, outcomes: list[tuple[str, str]]) -> None:

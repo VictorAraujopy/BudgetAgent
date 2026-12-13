@@ -14,6 +14,7 @@ from budgetagent.extraction.request_schema import RequestedItem
 from budgetagent.llm.openrouter_client import ask_for_json
 from budgetagent.settings import Settings
 from budgetagent.sourcing.catalog_schema import Catalog, CatalogProduct
+from budgetagent.sourcing.copied_text import is_faithful_copy
 from budgetagent.sourcing.match_schema import AnsweredMatch, BlingMatch, MatchAnswer, MatchResult
 
 LOGGER = logging.getLogger(__name__)
@@ -88,14 +89,7 @@ def confirmed_product(item_number: int, pick: AnsweredMatch | None, catalog: Cat
     if product is None:
         LOGGER.warning("item %d: picked line %d is not in the catalog", item_number, pick.line_number)
         return None
-    if not same_name(product.name, pick.product_name):
+    if not is_faithful_copy(product.name, pick.product_name):
         LOGGER.warning("item %d: picked line %d, but the name does not match that line", item_number, pick.line_number)
         return None
     return product
-
-
-def same_name(catalog_name: str, answered_name: str | None) -> bool:
-    """Compare two product names ignoring case and spacing, the only slips a faithful copy may have."""
-    if answered_name is None:
-        return False
-    return " ".join(catalog_name.casefold().split()) == " ".join(answered_name.casefold().split())

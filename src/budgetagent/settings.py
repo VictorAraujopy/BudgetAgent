@@ -21,6 +21,7 @@ class Settings(BaseModel):
 
     openrouter_api_key: SecretStr = Field(alias="OPENROUTER_API_KEY", min_length=1)
     # One model list per LLM step, each tried in order: reading the email is easy, picking products is not.
+    # The matching models judge both the store catalog and the online listings: the same task.
     extraction_llm_models: list[str] = Field(alias="EXTRACTION_LLM_MODELS", min_length=1)
     matching_llm_models: list[str] = Field(alias="MATCHING_LLM_MODELS", min_length=1)
     gmail_user: str = Field(alias="GMAIL_USER", min_length=1)
@@ -29,6 +30,7 @@ class Settings(BaseModel):
     process_emails_since: date = Field(alias="PROCESS_EMAILS_SINCE")
     bling_client_id: str = Field(alias="BLING_CLIENT_ID", min_length=1)
     bling_client_secret: SecretStr = Field(alias="BLING_CLIENT_SECRET", min_length=1)
+    serpapi_api_key: SecretStr = Field(alias="SERPAPI_API_KEY", min_length=1)
 
     @field_validator("extraction_llm_models", "matching_llm_models", mode="before")
     @classmethod
