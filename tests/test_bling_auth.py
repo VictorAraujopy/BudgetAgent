@@ -71,7 +71,8 @@ def settings() -> Settings:
     """Settings with invented credentials."""
     return Settings.model_validate({
         "OPENROUTER_API_KEY": "test-key",
-        "LLM_MODELS": "vendor/model",
+        "EXTRACTION_LLM_MODELS": "vendor/model",
+        "MATCHING_LLM_MODELS": "vendor/model",
         "GMAIL_USER": "loja@exemplo.com.br",
         "GMAIL_APP_PASSWORD": "test-password",
         "POLL_INTERVAL_MINUTES": "10",

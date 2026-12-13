@@ -102,8 +102,8 @@ def main() -> None:
     logging.basicConfig(level=logging.WARNING, format="    log: %(message)s")
     logging.getLogger("pypdf").setLevel(logging.ERROR)
     settings = load_settings()
-    model = arguments.model or settings.llm_models[0]
-    single_model_settings = settings.model_copy(update={"llm_models": [model]})
+    model = arguments.model or settings.extraction_llm_models[0]
+    single_model_settings = settings.model_copy(update={"extraction_llm_models": [model]})
     print(f"modelo: {model}, {arguments.rounds} rodadas por caso\n")
     passed_rounds_by_group: dict[str, list[bool]] = {}
     for case in all_cases():
@@ -119,7 +119,7 @@ def main() -> None:
 def command_line_arguments() -> argparse.Namespace:
     """Read the model to test and how many rounds to run."""
     parser = argparse.ArgumentParser(description="Measure the extraction against known answers.")
-    parser.add_argument("--model", help="OpenRouter model id; default: the first one in LLM_MODELS")
+    parser.add_argument("--model", help="OpenRouter model id; default: the first one in EXTRACTION_LLM_MODELS")
     parser.add_argument("--rounds", type=int, default=DEFAULT_ROUNDS)
     return parser.parse_args()
 

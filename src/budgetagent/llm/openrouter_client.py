@@ -1,10 +1,10 @@
 """Ask an LLM on OpenRouter for a JSON answer with a given shape.
 
-The configured models are tried in order. Every request demands a provider
+The models the caller names are tried in order. Every request demands a provider
 that keeps no data and runs the model at full or near-full precision. The
 answer is checked against a Pydantic class: a broken answer gets one chance to
 be fixed, then the next model is tried. This module knows nothing about
-quotes: callers bring the instructions and the shape.
+quotes: callers bring the models, the instructions and the shape.
 """
 
 import json
@@ -35,15 +35,17 @@ class ModelRequestError(RuntimeError):
     """One request to one model did not come back with an answer."""
 
 
-def ask_for_json[Shape: BaseModel](settings: Settings, instructions: str, user_text: str, answer_shape: type[Shape]) -> Shape:
-    """Return the first valid answer from the configured models, tried in order."""
+def ask_for_json[Shape: BaseModel](
+    settings: Settings, models: list[str], instructions: str, user_text: str, answer_shape: type[Shape]
+) -> Shape:
+    """Return the first valid answer from the given models, tried in order."""
     answer_schema = json.dumps(answer_shape.model_json_schema(), ensure_ascii=False)
     system_prompt = f"{instructions}\n\n{JSON_ONLY_INSTRUCTION}\n{answer_schema}"
-    for model in settings.llm_models:
+    for model in models:
         answer = ask_one_model(settings, model, system_prompt, user_text, answer_shape)
         if answer is not None:
             return answer
-    raise AllModelsFailedError(f"no valid answer from any of the models {settings.llm_models}")
+    raise AllModelsFailedError(f"no valid answer from any of the models {models}")
 
 
 def ask_one_model[Shape: BaseModel](

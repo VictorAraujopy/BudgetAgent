@@ -33,4 +33,4 @@ def extract_quote_request(settings: Settings, email_text: str) -> QuoteRequest:
     email_tag = f"email_{secrets.token_hex(EMAIL_TAG_RANDOM_BYTES)}"
     instructions = EXTRACTION_RULES.format(email_tag=email_tag)
     fenced_email = f"<{email_tag}>\n{email_text}\n</{email_tag}>"
-    return ask_for_json(settings, instructions, fenced_email, QuoteRequest)
+    return ask_for_json(settings, settings.extraction_llm_models, instructions, fenced_email, QuoteRequest)

@@ -5,7 +5,7 @@ An agent that reads the quote requests an electrical supply store receives by em
 ## How it works
 
 ```
-Gmail → filter → clean text → LLM → request (JSON) → grounding check → price search → quote → delivery
+Gmail → filter → clean text → LLM → request (JSON) → grounding check → store catalog search → online price search → quote → delivery
 ```
 
 1. **Collection:** on every cycle the agent searches Gmail (IMAP) for emails with a quote keyword in the subject (`orçamento`, `cotação`, `proposta` and their variants), starting from a configured date. Access is read-only: nothing is moved or marked as read. The only change the agent makes is adding one of its own labels (`BudgetAgent/processado`, `BudgetAgent/ignorado` or `BudgetAgent/falhou`), which records what has already been handled.
@@ -13,8 +13,9 @@ Gmail → filter → clean text → LLM → request (JSON) → grounding check �
 3. **Clean text:** the email body is turned into markdown, keeping item tables, followed by the text of each attached PDF. Links lose their tracking parameters, and email addresses and phone numbers are masked before anything leaves the machine.
 4. **Extraction:** an LLM (through OpenRouter) returns the request as JSON validated with Pydantic. It says whether this really is a customer asking for prices and lists the items (description, quantity, unit, reference link), the billing CNPJ and any notes.
 5. **Grounding check:** the code checks that every description, link and CNPJ the LLM returned exists in the original email.
-6. **Price search** *(in progress)*: the store's ERP stock (read-only) and, when the item is not there, the lowest price online. Prices never go through the LLM: the code builds the quote.
-7. **Delivery** *(in progress)*: the quote is delivered on the selected platform.
+6. **Store catalog search:** the agent reads the store's active products that have a price from Bling (the store's ERP, read-only). An LLM gets the catalog as numbered lines with product names only, plus the requested items, and picks a product for each item, or none. The code accepts a pick only when that line exists and the name the LLM copied is the name on it, and then takes the price from Bling. An equivalent product (another brand, same specification) comes marked as such.
+7. **Online price search** *(in progress)*: the items the store does not carry get the lowest price found online.
+8. **Quote and delivery** *(in progress)*: the code builds the quote and it is delivered on the selected platform. Prices never go through an LLM.
 
 ## Status
 
@@ -23,26 +24,29 @@ Gmail → filter → clean text → LLM → request (JSON) → grounding check �
 | Collection, filter and Gmail labels | done |
 | Clean text (body + PDF attachments) | done |
 | LLM extraction + grounding check | done |
-| Price search | in progress |
+| Store catalog search (Bling) | done |
+| Online price search | in progress |
 | Quote building and delivery | in progress |
 | Continuous loop and deployment | in progress |
 
 ## Privacy and security
 
 - **Masked contact data:** customers' email addresses and phone numbers are replaced by placeholders before the text reaches the LLM.
-- **No retention at the LLM:** every request demands a zero data retention (ZDR) provider running the model at bf16 or fp8. Only the models in the configured list are used.
+- **No retention at the LLM:** every request demands a zero data retention (ZDR) provider running the model at bf16 or fp8. Only the models in the configured lists are used.
+- **Prices never reach the LLM:** the catalog search sends product names and line numbers only, never a price or a quantity. Prices come from Bling and the code does the math.
 - **Prompt injection defense:**
-  - the email is fenced by a tag with a random code, new on every call;
+  - the email, and later the requested items, are fenced by a tag with a random code, new on every call;
   - the LLM has a field to report suspicious instructions;
-  - the code checks the result against the original email.
-- **Least access:** read-only on Gmail plus the agent's own labels; read-only on the ERP.
-- **Secrets and real data stay out of git:** secrets live only in `.env`, and real customer emails only in `data/`. Tests use invented data.
+  - the code checks the extraction against the original email and every product pick against the catalog.
+- **Least access:** read-only on Gmail plus the agent's own labels; read-only on Bling (GET requests only, an app with view-only scopes).
+- **Secrets and real data stay out of git:** secrets live only in `.env`, the Bling tokens only in `data/bling/`, and real customer emails only in `data/`. Tests use invented data.
 
 ## Requirements
 
 - Python 3.13 and [uv](https://docs.astral.sh/uv/)
 - A Gmail account with IMAP enabled and an app password
 - An [OpenRouter](https://openrouter.ai) API key, ideally with a spending limit
+- A private app in the store's Bling account with view-only scopes (products, product categories, stock) and the redirect URL `http://localhost:8765/callback`
 
 ## Setup
 
@@ -56,20 +60,34 @@ Fill in `.env`:
 | Variable | Meaning |
 |---|---|
 | `OPENROUTER_API_KEY` | OpenRouter API key |
-| `LLM_MODELS` | models in order of use, comma-separated; the next one is used only if the previous one fails |
+| `EXTRACTION_LLM_MODELS` | models that read the email, in order of use, comma-separated; the next one is used only if the previous one fails |
+| `MATCHING_LLM_MODELS` | models that pick the store products for the requested items, in the same format |
 | `GMAIL_USER` | the store's email address |
 | `GMAIL_APP_PASSWORD` | Gmail app password |
 | `POLL_INTERVAL_MINUTES` | time between inbox checks |
 | `PROCESS_EMAILS_SINCE` | date (YYYY-MM-DD) from which emails are processed; older ones are never touched |
+| `BLING_CLIENT_ID` | client id of the Bling app |
+| `BLING_CLIENT_SECRET` | client secret of the Bling app |
+
+Then authorize the Bling app once:
+
+```bash
+uv run python scripts/bling_authorize.py
+```
+
+It opens the Bling consent page in the browser and listens on `127.0.0.1:8765` for the answer. The tokens are saved to `data/bling/bling_tokens.json` and renewed by the agent from then on. Run it again only if the agent reports that the authorization was lost.
 
 ## Commands
 
 ```bash
-uv run pytest                                     # automated tests, no network
-uv run python scripts/evaluate_extraction.py      # evaluates the extraction against the real LLM
+uv run pytest                                                   # automated tests, no network
+uv run python scripts/evaluate_extraction.py                    # evaluates the extraction against the real LLM
+uv run python scripts/evaluate_matching.py                      # evaluates the catalog search against the real catalog and LLM
+uv run python scripts/search_bling.py                           # runs the catalog search for the items of every answer key
+uv run python scripts/run_pipeline.py data/emails/<email>.eml   # runs every stage built so far on one saved email
 ```
 
-The evaluation takes `--model <OpenRouter model id>` and `--rounds <n>`. It always runs the invented cases written in the script itself: a supplier quote, a quote approval and prompt injection attempts. Real cases (`data/emails/`, with answer keys in `data/expected/`) only run when they exist on the machine, since they are not versioned.
+Both evaluations take `--model <OpenRouter model id>` and `--rounds <n>`. The extraction evaluation always runs the invented cases written in the script itself: a supplier quote, a quote approval and prompt injection attempts. Everything that uses real data (`data/emails/`, answer keys in `data/expected/` and `data/expected_matches/`) only runs when that data exists on the machine, since it is not versioned. `run_pipeline.py` sets no label and sends nothing: it prints each stage and saves the result under `data/pipeline_runs/`.
 
 ## Structure
 
@@ -79,7 +97,8 @@ src/budgetagent/
   inbox/           Gmail (IMAP), filter, email parsing, PDF → text, clean text
   llm/             OpenRouter client
   extraction/      request schema, LLM extraction, grounding check
-scripts/           extraction evaluation
+  sourcing/        Bling tokens, catalog reading, product matching with the LLM, store catalog search
+scripts/           Bling authorization, evaluations, runs on real data
 tests/             automated tests with invented data
 ```
 

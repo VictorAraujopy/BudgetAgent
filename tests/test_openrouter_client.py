@@ -10,6 +10,7 @@ from budgetagent.settings import Settings
 
 FIRST_MODEL = "vendor/first-model"
 SECOND_MODEL = "vendor/second-model"
+MODELS = [FIRST_MODEL, SECOND_MODEL]
 
 
 class FruitCount(BaseModel):
@@ -44,10 +45,11 @@ def model_answer(content: str) -> httpx.Response:
 
 @pytest.fixture
 def settings() -> Settings:
-    """Settings with two models and invented credentials."""
+    """Settings with invented credentials; the models to try are passed on each call."""
     return Settings.model_validate({
         "OPENROUTER_API_KEY": "test-key",
-        "LLM_MODELS": f"{FIRST_MODEL},{SECOND_MODEL}",
+        "EXTRACTION_LLM_MODELS": "vendor/extraction-model",
+        "MATCHING_LLM_MODELS": "vendor/matching-model",
         "GMAIL_USER": "loja@exemplo.com.br",
         "GMAIL_APP_PASSWORD": "test-password",
         "POLL_INTERVAL_MINUTES": "10",
@@ -68,7 +70,7 @@ def test_valid_answer_from_the_first_model_is_returned(monkeypatch: pytest.Monke
     """One request, to the first model, with the privacy requirements and the schema in the system prompt."""
     openrouter = script_openrouter(monkeypatch, [model_answer('{"fruit": "maçã", "count": 3}')])
 
-    answer = ask_for_json(settings, "Count the fruit.", "três maçãs", FruitCount)
+    answer = ask_for_json(settings, MODELS, "Count the fruit.", "três maçãs", FruitCount)
 
     assert answer == FruitCount(fruit="maçã", count=3)
     sent_body = openrouter.sent_bodies[0]
@@ -82,7 +84,7 @@ def test_answer_inside_a_code_fence_is_accepted(monkeypatch: pytest.MonkeyPatch,
     """Models often wrap the JSON in ```json fences or add a sentence; only the object matters."""
     script_openrouter(monkeypatch, [model_answer('Aqui está:\n```json\n{"fruit": "pera", "count": 1}\n```')])
 
-    assert ask_for_json(settings, "Count the fruit.", "uma pera", FruitCount).count == 1
+    assert ask_for_json(settings, MODELS, "Count the fruit.", "uma pera", FruitCount).count == 1
 
 
 def test_invalid_answer_gets_one_fix_with_the_errors(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
@@ -92,7 +94,7 @@ def test_invalid_answer_gets_one_fix_with_the_errors(monkeypatch: pytest.MonkeyP
         model_answer('{"fruit": "uva", "count": 12}'),
     ])
 
-    answer = ask_for_json(settings, "Count the fruit.", "uma dúzia de uvas", FruitCount)
+    answer = ask_for_json(settings, MODELS, "Count the fruit.", "uma dúzia de uvas", FruitCount)
 
     assert answer.count == 12
     fix_messages = openrouter.sent_bodies[1]["messages"]
@@ -109,7 +111,7 @@ def test_model_that_stays_invalid_hands_over_to_the_next(monkeypatch: pytest.Mon
         model_answer('{"fruit": "kiwi", "count": 2}'),
     ])
 
-    answer = ask_for_json(settings, "Count the fruit.", "dois kiwis", FruitCount)
+    answer = ask_for_json(settings, MODELS, "Count the fruit.", "dois kiwis", FruitCount)
 
     assert answer.fruit == "kiwi"
     assert [body["model"] for body in openrouter.sent_bodies] == [FIRST_MODEL, FIRST_MODEL, SECOND_MODEL]
@@ -128,7 +130,7 @@ def test_request_failure_moves_to_the_next_model(
     """HTTP errors, errors inside a 200, timeouts and network failures all skip to the next model."""
     openrouter = script_openrouter(monkeypatch, [failed_request, model_answer('{"fruit": "lima", "count": 4}')])
 
-    answer = ask_for_json(settings, "Count the fruit.", "quatro limas", FruitCount)
+    answer = ask_for_json(settings, MODELS, "Count the fruit.", "quatro limas", FruitCount)
 
     assert answer.count == 4
     assert [body["model"] for body in openrouter.sent_bodies] == [FIRST_MODEL, SECOND_MODEL]
@@ -139,4 +141,4 @@ def test_all_models_failing_raises(monkeypatch: pytest.MonkeyPatch, settings: Se
     script_openrouter(monkeypatch, [httpx.Response(503), httpx.ConnectError("no network")])
 
     with pytest.raises(AllModelsFailedError):
-        ask_for_json(settings, "Count the fruit.", "nada", FruitCount)
+        ask_for_json(settings, MODELS, "Count the fruit.", "nada", FruitCount)

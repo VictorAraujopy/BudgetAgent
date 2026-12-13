@@ -20,7 +20,9 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
     openrouter_api_key: SecretStr = Field(alias="OPENROUTER_API_KEY", min_length=1)
-    llm_models: list[str] = Field(alias="LLM_MODELS", min_length=1)
+    # One model list per LLM step, each tried in order: reading the email is easy, picking products is not.
+    extraction_llm_models: list[str] = Field(alias="EXTRACTION_LLM_MODELS", min_length=1)
+    matching_llm_models: list[str] = Field(alias="MATCHING_LLM_MODELS", min_length=1)
     gmail_user: str = Field(alias="GMAIL_USER", min_length=1)
     gmail_app_password: SecretStr = Field(alias="GMAIL_APP_PASSWORD", min_length=1)
     poll_interval_minutes: int = Field(alias="POLL_INTERVAL_MINUTES", gt=0)
@@ -28,7 +30,7 @@ class Settings(BaseModel):
     bling_client_id: str = Field(alias="BLING_CLIENT_ID", min_length=1)
     bling_client_secret: SecretStr = Field(alias="BLING_CLIENT_SECRET", min_length=1)
 
-    @field_validator("llm_models", mode="before")
+    @field_validator("extraction_llm_models", "matching_llm_models", mode="before")
     @classmethod
     def split_model_list(cls, comma_separated_models: str) -> list[str]:
         """Turn "model-a,model-b" into ["model-a", "model-b"], skipping blanks."""
