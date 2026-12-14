@@ -1,24 +1,30 @@
-"""Run the pipeline stages built so far on one saved email: read, extract, check, search Bling, search online.
+"""Run the pipeline on one saved email: read, extract, check, search Bling and online, build the quote, hand it to Dimas.
 
 A saved .eml holds the same raw bytes the Gmail stage hands over, so this runs
 the same code without touching the mailbox: no label is set and nothing is
-sent. What to do with each grounding problem is for pipeline.py (stage 7) to
-decide; here any problem stops the run. Customer data (CNPJ, address) is not
-printed, only saved with the rest of the run in data/pipeline_runs/<email>.json.
-Each item left for the internet costs one SerpApi search.
+sent by this script. What to do with each grounding problem is for pipeline.py
+(stage 7) to decide; here any problem stops the run. Customer data (CNPJ,
+address) is not printed, only saved with the rest of the run in
+data/pipeline_runs/<email>.json and in the file handed to Dimas, in
+QUOTE_INBOX_DIR: a running Dimas sends that quote to the owner's chat. Each
+item left for the internet costs one SerpApi search.
 Usage, from the project root: uv run python scripts/run_pipeline.py data/emails/<email>.eml
 """
 
 import argparse
 import logging
 import time
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
 from budgetagent.extraction.grounding import grounding_problems
 from budgetagent.extraction.item_extractor import extract_quote_request
 from budgetagent.extraction.request_schema import QuoteRequest, RequestedItem
+from budgetagent.handoff.dimas_inbox import hand_to_dimas
+from budgetagent.handoff.handoff_builder import build_quote_handoff
 from budgetagent.inbox.email_parser import parse_email
 from budgetagent.inbox.email_schema import IncomingEmail
 from budgetagent.inbox.email_text import email_as_text
@@ -27,8 +33,12 @@ from budgetagent.sourcing.bling_search import find_in_bling
 from budgetagent.sourcing.match_schema import MatchResult
 from budgetagent.sourcing.online_search import find_online
 from budgetagent.sourcing.pick_schema import OnlinePick, PickResult
+from budgetagent.sourcing.quote_builder import build_quote
+from budgetagent.sourcing.quote_schema import Quote
 
 RUNS_FOLDER = Path("data/pipeline_runs")
+# The quote is dated by the store's calendar, whatever time zone the machine runs in.
+STORE_TIME_ZONE = ZoneInfo("America/Sao_Paulo")
 
 
 class PipelineRun(BaseModel):
@@ -61,6 +71,8 @@ def main() -> None:
     pipeline_run = PipelineRun(quote_request=quote_request, bling_result=bling_result, online_result=online_result)
     run_path.write_text(pipeline_run.model_dump_json(indent=2))
     print(f"\nsalvo em {run_path}")
+    quote = run_quote_building(settings, incoming_email, pipeline_run)
+    hand_quote_to_dimas(settings, incoming_email, quote)
 
 
 def command_line_arguments() -> argparse.Namespace:
@@ -123,6 +135,33 @@ def purchase_text(pick: OnlinePick) -> str:
     if pick.units_per_listing == 1:
         return ""
     return f" (anúncio de {pick.units_per_listing} un., comprar {pick.listings_to_buy} → R$ {pick.unit_price:.2f} por {pick.item.unit})"
+
+
+def run_quote_building(settings: Settings, incoming_email: IncomingEmail, pipeline_run: PipelineRun) -> Quote:
+    """Price what the searches found into a quote and print its lines, its total and what is left out of it."""
+    quote = build_quote(
+        issued_on=datetime.now(STORE_TIME_ZONE).date(),
+        customer_email=incoming_email.sender_address,
+        quote_request=pipeline_run.quote_request,
+        bling_result=pipeline_run.bling_result,
+        online_result=pipeline_run.online_result,
+        markup_percent=settings.online_markup_percent,
+    )
+    print(f"\n5. orçamento (markup da internet: {quote.markup_percent}%): "
+          f"{len(quote.lines)} linhas, total R$ {quote.items_total}")
+    for line in quote.lines:
+        print(f"   [{line.price_source.value}] {line.quantity} {line.unit} {line.description!r} "
+              f"× R$ {line.unit_price} = R$ {line.line_total}")
+    for item in quote.unpriced_items:
+        print(f"   fora do PDF, pro dono cotar à mão: {item.description!r}")
+    return quote
+
+
+def hand_quote_to_dimas(settings: Settings, incoming_email: IncomingEmail, quote: Quote) -> None:
+    """Drop the quote, with its email's reference, in Dimas's inbox folder; Dimas prints the PDF and sends it."""
+    handoff = build_quote_handoff(incoming_email, quote, settings.gmail_user)
+    handoff_path = hand_to_dimas(handoff, settings.quote_inbox_dir)
+    print(f"\n6. entregue ao Dimas: {handoff_path}")
 
 
 if __name__ == "__main__":

@@ -6,6 +6,8 @@ A missing or invalid value stops the agent at startup with the variable's name.
 
 import os
 from datetime import date
+from decimal import Decimal
+from pathlib import Path
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
@@ -31,6 +33,10 @@ class Settings(BaseModel):
     bling_client_id: str = Field(alias="BLING_CLIENT_ID", min_length=1)
     bling_client_secret: SecretStr = Field(alias="BLING_CLIENT_SECRET", min_length=1)
     serpapi_api_key: SecretStr = Field(alias="SERPAPI_API_KEY", min_length=1)
+    # Online items are sold at their cheapest cost plus this percent; Bling items keep the store's own price.
+    online_markup_percent: Decimal = Field(alias="ONLINE_MARKUP_PERCENT", ge=0)
+    # Dimas's folder where each finished quote is dropped as a JSON file (see handoff/dimas_inbox.py).
+    quote_inbox_dir: Path = Field(alias="QUOTE_INBOX_DIR")
 
     @field_validator("extraction_llm_models", "matching_llm_models", mode="before")
     @classmethod

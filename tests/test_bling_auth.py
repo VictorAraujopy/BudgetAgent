@@ -80,6 +80,8 @@ def settings() -> Settings:
         "BLING_CLIENT_ID": "test-client-id",
         "BLING_CLIENT_SECRET": "test-client-secret",
         "SERPAPI_API_KEY": "test-serpapi-key",
+        "ONLINE_MARKUP_PERCENT": "30",
+        "QUOTE_INBOX_DIR": "data/quote_inbox",
     })
 
 
