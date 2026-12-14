@@ -56,7 +56,7 @@ class OnlinePick(BaseModel):
     units_per_listing: int
     # Whole listings that cover the requested quantity: 3 m from 2 m rolls means buying 2 rolls.
     listings_to_buy: int
-    # What those listings cost divided by the requested quantity, unrounded: the quote multiplies it by the quantity, then rounds.
+    # What those listings cost divided by the requested quantity, unrounded: the quote adds the markup, then rounds to cents.
     unit_price: Decimal
     similar_note: str | None
 
